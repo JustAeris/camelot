@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Camelot set builder</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Camelot">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  /* ---------- Theme: black & white, follows the system ---------- */
+  :root {
+    color-scheme: light dark;
+    --bg: #fff; --fg: #000; --muted: #6b6b6b; --line: #e6e6e6; --soft: #f4f4f4;
+    --radius: 10px;
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --fg: #fff; --muted: #8e8e8e; --line: #222; --soft: #111; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button, select {
+    background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 6px 12px; cursor: pointer; min-height: 34px;
+  }
+  button { touch-action: manipulation; }
+  @media (hover: hover) { button:hover { border-color: var(--fg); } }
+  button:active { opacity: .6; }
+  button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  button.icon { padding: 0; width: 34px; flex: none; }
+  input[type=search], textarea, input[type=text] {
+    width: 100%; background: var(--soft); border: 1px solid transparent;
+    border-radius: var(--radius); padding: 8px 12px; outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--fg); }
+
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 16px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row + .row { margin-top: 10px; }
+  h1 { font-size: 17px; margin: 0 8px 0 0; letter-spacing: -.02em; }
+  select { max-width: 220px; }
+
+  /* Rule toggles */
+  .rules { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .rules::-webkit-scrollbar { display: none; }
+  .rules button { flex: none; border-radius: 999px; font-size: 13px; min-height: 30px; padding: 4px 12px; }
+  .rules button[aria-pressed=true] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .rules button[aria-pressed=false] { color: var(--muted); }
+
+  main { display: grid; grid-template-columns: minmax(280px, 2fr) 3fr; gap: 0; }
+  section { padding: 16px; min-width: 0; }
+  section + section { border-left: 1px solid var(--line); }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; }
+    section + section { border-left: 0; border-top: 1px solid var(--line); }
+  }
+  /* ---------- Phone layout ---------- */
+  .more, .phone { display: none; }
+  dialog.sheet {
+    margin: auto auto 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .sheet h2 { margin: 8px 4px; }
+  .sheet button + h2 { margin-top: 20px; }
+  .sheet button { display: block; width: 100%; text-align: left; min-height: 48px; border: 0; border-radius: var(--radius); background: var(--soft); margin-top: 6px; }
+  .sheet button[data-close] { margin-top: 16px; text-align: center; background: none; border: 1px solid var(--line); }
+  .sheet button:disabled { opacity: .4; }
+  @media (max-width: 760px) {
+    header { position: static; padding: 8px 12px; }
+    /* One line per toolbar, scrolled sideways instead of wrapping */
+    .row { gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding-inline: 12px; }
+    .row::-webkit-scrollbar { display: none; }
+    .row > * { flex: none; }
+    .row + .row { margin-top: 8px; }
+    button, select { min-height: 40px; }
+    .rules button { min-height: 36px; }
+    .desk { display: none; }
+    .phone { display: block; }
+    select { flex: 1 1 auto !important; min-width: 0; max-width: none; }
+    /* 16px minimum: below that iOS zooms in on focus */
+    input, select, textarea { font-size: 16px !important; }
+    section { padding: 12px; }
+    .track .key { min-height: 36px; width: 46px; }
+    h1 { display: none; }
+    #importBtn { order: -1; }
+    button.icon { width: 40px; }
+    /* Long sets: only the last tracks are shown until expanded */
+    #setList.collapsed li:not(:nth-last-child(-n+5)) { display: none; }
+    .more { display: block; width: 100%; margin-top: 8px; color: var(--muted); }
+  }
+  h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  h3 { font-size: 14px; margin: 20px 0 6px; display: flex; gap: 8px; align-items: baseline; }
+  h3 .count { color: var(--muted); font-weight: 400; font-size: 13px; }
+
+  /* Track rows */
+  ol, ul { list-style: none; margin: 0; padding: 0; }
+  .track { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .track .main { flex: 1; min-width: 0; }
+  .track .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track .meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .key {
+    flex: none; width: 42px; text-align: center; font-weight: 600; font-size: 13px;
+    border: 1px solid var(--fg); border-radius: 6px; padding: 3px 0; min-height: 0; background: none;
+  }
+  .key.empty { border-style: dashed; color: var(--muted); border-color: var(--muted); }
+  .num { flex: none; width: 20px; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .link { font-size: 11px; color: var(--muted); padding: 2px 0 2px 50px; letter-spacing: .03em; position: relative; }
+  .link::before { content: ""; position: absolute; left: 51px; top: -9px; bottom: -9px; border-left: 1px dashed var(--muted); opacity: .5; }
+  .link span { background: var(--bg); position: relative; padding: 0 6px; }
+  .link b { font-weight: 500; }
+  .link b.warn { color: var(--fg); font-weight: 700; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--fg); }
+  .empty-state { color: var(--muted); padding: 24px 0; text-align: center; }
+  details summary { cursor: pointer; color: var(--muted); margin-top: 20px; font-size: 14px; }
+
+  dialog {
+    border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--fg);
+    width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px;
+  }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  dialog textarea { min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; margin: 10px 0; }
+  .drop { display: block; margin: 10px 0 0; cursor: pointer; border: 1px dashed var(--muted); border-radius: var(--radius); padding: 18px; text-align: center; color: var(--muted); }
+  body.dragging::after {
+    content: "Dépose ta playlist"; position: fixed; inset: 12px; display: grid; place-items: center;
+    border: 2px dashed var(--fg); border-radius: 16px; background: color-mix(in srgb, var(--bg) 85%, transparent);
+    font-size: 20px; z-index: 10;
+  }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 999px; font-size: 14px;
+    opacity: 0; transform: translate(-50%, 12px); transition: opacity .25s, transform .25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- Camelot wheel ---------- */
+  .wheel-wrap { display: flex; flex-direction: column; align-items: center; margin: 0 0 16px; }
+  #wheel { width: min(280px, 64vw); height: auto; display: block; user-select: none; }
+  #wheel .seg path { stroke: var(--line); stroke-width: 1; transition: fill .35s ease; cursor: pointer; }
+  #wheel .seg text { font-size: 8.5px; font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; transition: fill .35s ease; }
+  #wheel .seg.picked path { stroke: var(--fg); stroke-width: 2; }
+  #wheel .center { font-weight: 700; text-anchor: middle; fill: var(--fg); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; justify-content: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--line); }
+
+  /* ---------- Set BPM curve ---------- */
+  .curve { margin: 0 0 14px; }
+  .curve svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .curve .line { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  .curve .grid { stroke: var(--line); stroke-dasharray: 2 3; }
+  .curve .dot { fill: var(--bg); stroke: var(--fg); stroke-width: 1.5; }
+  .curve .dot.last { fill: var(--fg); }
+  .curve .pulse { fill: none; stroke: var(--fg); transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
+  .curve text { font-size: 8px; fill: var(--muted); text-anchor: middle; }
+  .curve text.k { fill: var(--fg); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+  .stats div { background: var(--soft); border-radius: var(--radius); padding: 8px 10px; }
+  .stats b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .stats span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+
+  /* ---------- Animations ---------- */
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes fadeIn { from { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes slideUp { from { transform: translateY(100%); } }
+  @keyframes leave { to { opacity: 0; transform: translateX(16px); } }
+  @keyframes draw { from { stroke-dashoffset: 1; } }
+  @keyframes pulse { from { opacity: .8; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
+  @keyframes flash { 30% { background: var(--soft); } }
+  .track.enter { animation: fadeUp .35s ease-out both, flash 1s ease-out; }
+  .track.leave { animation: leave .18s ease-in forwards; pointer-events: none; }
+  .swap .track, .swap h3, .swap details { animation: fadeUp .3s ease-out both; animation-delay: calc(min(var(--i, 0), 14) * 22ms); }
+  .curve .line.draw { stroke-dasharray: 1; animation: draw .7s ease-out; }
+  .curve .dot, .curve text { animation: fadeIn .4s ease-out both; }
+  dialog[open] { animation: pop .2s ease-out; }
+  dialog.sheet[open] { animation: slideUp .28s cubic-bezier(.2, .8, .2, 1); }
+  dialog[open]::backdrop { animation: fadeIn .2s ease-out; }
+  .rules button, .key, button { transition: background-color .2s, color .2s, border-color .2s, opacity .15s; }
+  .empty-state { animation: fadeIn .4s ease-out; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="row">
+    <h1>Camelot</h1>
+    <select id="plSelect" aria-label="Playlist"></select>
+    <button class="primary" id="importBtn">Importer</button>
+    <button class="desk" id="plDelete" title="Supprimer la playlist">Supprimer</button>
+    <button class="desk" id="backupBtn" title="Télécharger toutes les playlists et les sets">Sauvegarder</button>
+    <button class="desk" id="restoreBtn" title="Recharger une sauvegarde">Restaurer</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+    <button class="icon phone" id="menuBtn" aria-label="Plus d'actions">⋯</button>
+  </div>
+  <div class="row">
+    <select id="setSelect" aria-label="Set"></select>
+    <button class="desk" id="setNew">Nouveau set</button>
+    <button class="desk" id="setRename">Renommer</button>
+    <button class="desk" id="setCopy">Copier</button>
+    <button class="desk" id="setDelete">Supprimer</button>
+  </div>
+  <div class="row"><div class="rules" id="rules"></div></div>
+</header>
+
+<main>
+  <section>
+    <h2 id="setTitle">Set</h2>
+    <div id="setStats"></div>
+    <div id="setList"></div>
+  </section>
+  <section>
+    <h2 id="nextTitle">Suivants</h2>
+    <div class="wheel-wrap">
+      <svg id="wheel" viewBox="0 0 200 200" role="img" aria-label="Roue Camelot"></svg>
+      <div class="legend" id="legend"></div>
+    </div>
+    <input type="search" id="search" placeholder="Filtrer par titre, clé, BPM…" autocomplete="off">
+    <div id="nextList"></div>
+  </section>
+</main>
+
+<dialog id="importDlg">
+  <form method="dialog">
+    <h2>Importer une playlist</h2>
+    <input type="text" id="impName" placeholder="Nom de la playlist">
+    <label class="drop">
+      Choisir un fichier (.m3u, .m3u8, .txt Rekordbox) ou le glisser ici
+      <input type="file" id="impFile" accept=".m3u,.m3u8,.txt,.tsv,.csv,text/plain,audio/x-mpegurl" hidden>
+    </label>
+    <label class="check" id="impUpdateRow"><input type="checkbox" id="impUpdate"><span id="impUpdateLabel"></span></label>
+    <textarea id="impText" placeholder="… ou colle ta liste ici, un titre par ligne&#10;1  Can You Feel It  8A  138  5:54"></textarea>
+    <div class="row" style="justify-content:flex-end">
+      <button value="cancel" formnovalidate>Annuler</button>
+      <button class="primary" id="impOk" value="ok">Importer</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Phone only: secondary actions. Each entry clicks the matching desktop button. -->
+<dialog id="menuDlg" class="sheet">
+  <h2>Set</h2>
+  <button data-proxy="setNew">Nouveau set</button>
+  <button data-proxy="setRename">Renommer le set</button>
+  <button data-proxy="setCopy">Copier la tracklist</button>
+  <button data-proxy="setDelete">Supprimer le set</button>
+  <h2>Playlist</h2>
+  <button data-proxy="plDelete">Supprimer la playlist</button>
+  <h2>Données</h2>
+  <button data-proxy="backupBtn">Sauvegarder (fichier)</button>
+  <button data-proxy="restoreBtn">Restaurer une sauvegarde</button>
+  <button data-close>Fermer</button>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<!-- ======================================================================
+     Core logic: pure functions, no DOM. Extracted and tested by test.js.
+     ====================================================================== -->
+<script id="core">
+/* Harmonic rules. To add a rule, add one line here.
+   test(sameLetter, d, letterA) where d = (nB - nA + 12) % 12 */
+const RULES = [
+  { id: 'same', name: 'Même clé',     test: (s, d) => s && d === 0 },
+  { id: 'rel',  name: 'Relatif',      test: (s, d) => !s && d === 0 },
+  { id: 'p1',   name: '+1',           test: (s, d) => s && d === 1 },
+  { id: 'm1',   name: '−1',           test: (s, d) => s && d === 11 },
+  { id: 'diag', name: 'Diagonale',    test: (s, d) => !s && (d === 1 || d === 11) },
+  { id: 'p2',   name: '+2',           test: (s, d) => s && d === 2 },
+  { id: 'm2',   name: '−2',           test: (s, d) => s && d === 10 },
+  { id: 'ton',  name: 'Tonique ±3',   test: (s, d, a) => !s && (a === 'A' ? d === 3 : d === 9) },
+  { id: 'dom',  name: 'Dominante ±4', test: (s, d, a) => !s && (a === 'A' ? d === 4 : d === 8) },
+  { id: 'lift', name: '+7',           test: (s, d) => s && d === 7 },
+];
+
+/* "8A" -> {n: 8, l: 'A'}, anything else -> null */
+function parseKey(key) {
+  const m = /^(1[0-2]|[1-9])([AB])$/.exec(String(key || '').trim().toUpperCase());
+  return m ? { n: +m[1], l: m[2] } : null;
+}
+
+/* Returns the id of the rule linking keyA to keyB, or null. */
+function relId(keyA, keyB) {
+  const a = parseKey(keyA), b = parseKey(keyB);
+  if (!a || !b) return null;
+  const d = (b.n - a.n + 12) % 12;
+  const rule = RULES.find(r => r.test(a.l === b.l, d, a.l));
+  return rule ? rule.id : null;
+}
+
+/* Normalize any key notation to Camelot: "8A", "08a", "Am", "F#m", "Bb", "Ebmin", Open Key "1m". */
+const PITCH = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function normKey(raw) {
+  const s = String(raw || '').trim().replace('♯', '#').replace('♭', 'b');
+  let m;
+  if ((m = /^0?(1[0-2]|[1-9])\s*([AB])$/i.exec(s))) return m[1] + m[2].toUpperCase();
+  if ((m = /^(1[0-2]|[1-9])\s*([md])$/i.exec(s))) {                // Open Key: 1m = 8A
+    return ((+m[1] + 6) % 12 + 1) + (m[2].toLowerCase() === 'm' ? 'A' : 'B');
+  }
+  if ((m = /^([A-G])([#b]?)\s*(m|min|minor|maj|major)?$/i.exec(s))) {
+    const pc = (PITCH[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
+    const minor = /^m(in(or)?)?$/i.test(m[3] || '') && !/^maj/i.test(m[3]);
+    // One step on the wheel = one fifth (7 semitones). C major = 8B, A minor = 8A.
+    return (((pc * 7 + (minor ? 5 : 8)) % 12) || 12) + (minor ? 'A' : 'B');
+  }
+  return '';
+}
+
+/* Find a Camelot key inside free text ("8A - Artist - Title.mp3"). */
+function findKey(text) {
+  const m = /(?:^|[^\w])(0?(?:1[0-2]|[1-9])[AB])(?![\w])/i.exec(text || '');
+  return m ? normKey(m[1]) : '';
+}
+
+function parseDur(s) {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(s || '').trim());
+  if (!m) return 0;
+  return m[3] ? (+m[1] * 3600 + +m[2] * 60 + +m[3]) : (+m[1] * 60 + +m[2]);
+}
+function fmtDur(sec) {
+  if (!sec) return '';
+  return Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
+}
+function parseBpm(s) {
+  const n = parseFloat(String(s || '').replace(',', '.'));
+  return n > 0 ? Math.round(n * 10) / 10 : 0;
+}
+const baseName = p => String(p).split(/[\\/]/).pop().replace(/\.[a-z0-9]{2,4}$/i, '');
+const stripKeyPrefix = t => t.replace(/^\s*0?(1[0-2]|[1-9])[AB]\s*[-–_.]?\s*/i, '').trim();
+
+/* --- Format parsers: each returns [{title, key, bpm, dur, info}] --- */
+
+function parseM3U(text) {
+  const out = [];
+  let pending = null;
+  for (const line of text.split(/\r?\n/)) {
+    const l = line.trim();
+    if (!l) continue;
+    if (l.startsWith('#EXTINF:')) {
+      const comma = l.indexOf(',');
+      pending = { dur: Math.max(0, parseInt(l.slice(8), 10) || 0), title: l.slice(comma + 1).trim() };
+    } else if (!l.startsWith('#')) {
+      const file = baseName(l);
+      const title = (pending && pending.title) || file;
+      const bpmMatch = /(\d{2,3}(?:[.,]\d+)?)\s?bpm/i.exec(title + ' ' + file);
+      out.push({
+        title: stripKeyPrefix(title),
+        key: findKey(title) || findKey(file),
+        bpm: bpmMatch ? parseBpm(bpmMatch[1]) : 0,
+        dur: pending ? pending.dur : 0,
+        info: l,
+      });
+      pending = null;
+    }
+  }
+  return out;
+}
+
+/* Column aliases for Rekordbox exports (English and French UI). */
+const COLS = {
+  title:  ['track title', 'title', 'titre', 'titre du morceau', 'nom'],
+  artist: ['artist', 'artiste'],
+  bpm:    ['bpm'],
+  key:    ['key', 'tonalité', 'tonalite', 'clé', 'cle'],
+  time:   ['time', 'durée', 'duree', 'length'],
+  genre:  ['genre'],
+};
+function parseTable(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  const sep = lines[0].includes('\t') ? '\t' : lines[0].includes(';') ? ';' : ',';
+  const head = lines[0].split(sep).map(h => h.trim().replace(/^"|"$/g, '').toLowerCase());
+  const col = {};
+  for (const k in COLS) col[k] = head.findIndex(h => COLS[k].includes(h));
+  return lines.slice(1).map(line => {
+    const c = line.split(sep).map(v => v.trim().replace(/^"|"$/g, ''));
+    const get = k => (col[k] >= 0 ? c[col[k]] || '' : '');
+    const artist = get('artist'), title = get('title');
+    return {
+      title: artist ? artist + ' - ' + title : title,
+      key: normKey(get('key')) || findKey(title),
+      bpm: parseBpm(get('bpm')),
+      dur: parseDur(get('time')),
+      info: get('genre'),
+    };
+  }).filter(t => t.title);
+}
+
+/* Free text, one track per line: "1  Can You Feel It  8A  138  5:54" */
+function parseFree(text) {
+  return text.split(/\r?\n/).map(line => {
+    let s = line.trim();
+    if (!s) return null;
+    let dur = 0, key = '', bpm = 0, m;
+    if ((m = /(?:^|\s)(\d{1,2}:\d{2}(?::\d{2})?)(?=\s|$)/.exec(s))) { dur = parseDur(m[1]); s = s.replace(m[1], ' '); }
+    if ((m = /(?:^|\s)(0?(?:1[0-2]|[1-9])[AB]|[A-G][#b♯♭]?m)(?=\s|$)/i.exec(s))) { key = normKey(m[1]); if (key) s = s.replace(m[1], ' '); }
+    const bpms = [...s.matchAll(/(?:^|\s)(\d{2,3}(?:[.,]\d+)?)(?=\s|$)/g)].filter(x => +x[1].replace(',', '.') >= 60);
+    if (bpms.length) { const last = bpms[bpms.length - 1][1]; bpm = parseBpm(last); s = s.replace(new RegExp('\\s' + last.replace('.', '\\.') + '(?=\\s|$)'), ' '); }
+    s = s.replace(/^\s*\d+[.)]?\s+/, '').replace(/\s{2,}/g, ' ').trim();
+    return s ? { title: s, key, bpm, dur, info: '' } : null;
+  }).filter(Boolean);
+}
+
+/* Pick the right parser and give every track an id. */
+function parsePlaylist(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const first = text.split(/\r?\n/).find(l => l.trim()) || '';
+  let tracks;
+  if (/#EXTM3U|#EXTINF/i.test(text)) tracks = parseM3U(text);
+  else if (/[\t;,]/.test(first) && /title|titre|bpm|key|tonalit/i.test(first)) tracks = parseTable(text);
+  else tracks = parseFree(text);
+  return assignIds(tracks);
+}
+
+/* Stable track id, so that sets survive a re-import even if the order changes.
+   Based on the file path when there is one (m3u), else on "Artist - Title". */
+function trackId(t) {
+  const basis = /\.[a-z0-9]{2,4}$/i.test(t.info || '') ? t.info : t.title;
+  const s = String(basis).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  let h = 5381;
+  for (const c of s) h = ((h * 33) ^ c.codePointAt(0)) >>> 0;   // djb2 hash
+  return 'k' + h.toString(36);
+}
+/* Give every track its id; true duplicates get a suffix (-2, -3…). */
+function assignIds(tracks) {
+  const seen = {};
+  return tracks.map(t => {
+    let id = trackId(t);
+    seen[id] = (seen[id] || 0) + 1;
+    if (seen[id] > 1) id += '-' + seen[id];
+    return { ...t, id };
+  });
+}
+/* Older saves used position ids (t1, t2…): convert them and their sets. */
+function migrate(db) {
+  for (const p of db.playlists) {
+    if (!p.tracks.some(t => /^t\d+$/.test(t.id))) continue;
+    const fresh = assignIds(p.tracks), map = {};
+    p.tracks.forEach((t, i) => { map[t.id] = fresh[i].id; });
+    p.tracks = fresh;
+    for (const s of p.sets) s.items = s.items.map(id => map[id] || id);
+  }
+  return db;
+}
+
+/* BPM gap between two tracks, in percent, also trying half and double time.
+   Returns {pct, factor, warn} or null. factor 2 = B played at double speed matches A. */
+const BPM_TOLERANCE = 6;   // percent; beyond this, adding a track shows a warning
+function bpmGap(a, b) {
+  if (!a || !b) return null;
+  let best = null;
+  for (const factor of [1, 2, 0.5]) {
+    const pct = (b * factor - a) / a * 100;
+    if (!best || Math.abs(pct) < Math.abs(best.pct) - 0.01) best = { pct, factor };
+  }
+  best.pct = Math.round(best.pct * 10) / 10;
+  best.warn = Math.abs(best.pct) > BPM_TOLERANCE;
+  return best;
+}
+const fmtPct = p => (p > 0 ? '+' : '') + String(p).replace('.', ',') + '\u00a0%';
+/* Short text for a gap: "+9 %", "half-time", "half-time +3 %" */
+function gapLabel(g) {
+  const mode = g.factor === 2 ? 'half-time' : g.factor === 0.5 ? 'double-time' : '';
+  return [mode, mode && Math.abs(g.pct) < 1 ? '' : fmtPct(g.pct)].filter(Boolean).join(' ');
+}
+
+/* Bytes -> string. Detects UTF-8/UTF-16 BOMs, and BOM-less UTF-16 by its zero bytes. */
+function decodeBytes(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b);
+  let zeros = 0;
+  for (let i = 1; i < Math.min(b.length, 400); i += 2) if (b[i] === 0) zeros++;
+  if (zeros > 50) return new TextDecoder('utf-16le').decode(b);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); }
+  catch { return new TextDecoder('windows-1252').decode(b); }
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { RULES, relId, normKey, findKey, parsePlaylist, decodeBytes, fmtDur, trackId, assignIds, migrate, bpmGap, gapLabel };
+}
+</script>
+
+<!-- ======================================================================
+     App: storage + rendering
+     ====================================================================== -->
+<script>
+const STORE = 'camelot-v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* db = { playlists: [{id, name, tracks, sets: [{id, name, items: [trackId]}], setId}], plId, rules: {id: bool} } */
+let db = load();
+
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE));
+    if (d && Array.isArray(d.playlists)) return migrate({ rules: {}, ...d });
+  } catch {}
+  return { playlists: [], plId: null, rules: {} };
+}
+function save() { localStorage.setItem(STORE, JSON.stringify(db)); }
+
+const playlist = () => db.playlists.find(p => p.id === db.plId) || null;
+const currentSet = () => { const p = playlist(); return p && (p.sets.find(s => s.id === p.setId) || p.sets[0]); };
+const ruleOn = id => db.rules[id] !== false;
+const trackById = id => playlist().tracks.find(t => t.id === id);
+
+function toast(msg, ms = 1800) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------- Rendering ---------- */
+
+function render() {
+  const p = playlist(), set = currentSet();
+  $('plSelect').innerHTML = db.playlists.length
+    ? db.playlists.map(x => `<option value="${x.id}" ${x.id === db.plId ? 'selected' : ''}>${esc(x.name)} (${x.tracks.length})</option>`).join('')
+    : '<option>Aucune playlist</option>';
+  $('setSelect').innerHTML = p ? p.sets.map(s => `<option value="${s.id}" ${s === set ? 'selected' : ''}>${esc(s.name)} (${s.items.length})</option>`).join('') : '';
+  $('search').hidden = !p;
+  $('backupBtn').disabled = !db.playlists.length;
+  for (const id of ['plDelete', 'setSelect', 'setNew', 'setRename', 'setCopy', 'setDelete']) $(id).disabled = !p;
+
+  $('rules').innerHTML = RULES.map(r => `<button data-rule="${r.id}" aria-pressed="${ruleOn(r.id)}">${esc(r.name)}</button>`).join('');
+
+  if (!p) {
+    $('setList').innerHTML = '<p class="empty-state">Importe une playlist pour commencer.</p>';
+    $('nextList').innerHTML = $('setStats').innerHTML = '';
+    $('setTitle').textContent = 'Set';
+    renderWheel(null, []);
+    return;
+  }
+  renderSet(set);
+  renderNext(set);
+}
+
+function trackRow(t, { num, action, i = 0 } = {}) {
+  const g = action && bpmGap(action.bpmFrom, t.bpm);
+  const meta = [
+    t.bpm ? t.bpm + ' BPM' + (g ? ` (${g.warn ? '⚠ ' : ''}${gapLabel(g)})` : '') : '',
+    fmtDur(t.dur), t.info && !/[\\/]/.test(t.info) ? t.info : '',
+  ].filter(Boolean).join(' · ');
+  return `<li class="track ${t.id === justAdded && num ? 'enter' : ''}" style="--i:${i}">
+    ${num ? `<span class="num">${num}</span>` : ''}
+    <button class="key ${t.key ? '' : 'empty'}" data-edit-key="${t.id}" title="Modifier la clé">${esc(t.key || '?')}</button>
+    <div class="main"><div class="title">${esc(t.title)}</div><div class="meta">${esc(meta)}</div></div>
+    ${action ? `<button class="icon" data-${action.type}="${t.id}" title="${action.label}">${action.icon}</button>` : ''}
+  </li>`;
+}
+
+let showFullSet = false;   // phone only: expand the collapsed set list
+let justAdded = null;      // id of the track just added, animated once
+let lastSeen = null;       // last track of the set at previous render, to animate suggestions when it changes
+let curveCount = 0;        // set length at previous render, to redraw the curve only when it changes
+function renderSet(set) {
+  const items = set.items.map(trackById).filter(Boolean);
+  const total = items.reduce((s, t) => s + (t.dur || 0), 0);
+  $('setTitle').textContent = `Set · ${items.length} titre${items.length > 1 ? 's' : ''}${total ? ' · ' + fmtDur(total) : ''}`;
+  renderStats(items);
+  if (!items.length) { $('setList').innerHTML = '<p class="empty-state">Choisis le premier titre à droite.</p>'; return; }
+  const hidden = items.length - 3;
+  $('setList').classList.toggle('collapsed', hidden > 0 && !showFullSet);
+  const more = hidden > 0 ? `<button class="more" data-toggle-set>${showFullSet ? 'Réduire' : `Afficher tout le set (${hidden} de plus)`}</button>` : '';
+  $('setList').innerHTML = more + '<ol>' + items.map((t, i) => {
+    let link = '';
+    if (i > 0) {
+      const r = RULES.find(x => x.id === relId(items[i - 1].key, t.key));
+      const g = bpmGap(items[i - 1].bpm, t.bpm);
+      const bpm = g && (g.warn || g.factor !== 1) ? ` · <b class="${g.warn ? 'warn' : ''}">${g.warn ? '⚠ BPM ' : ''}${gapLabel(g)}</b>` : '';
+      link = `<li class="link"><span>${r ? esc(r.name) : 'hors règles'}${bpm}</span></li>`;
+    }
+    return link + trackRow(t, { num: i + 1, action: { type: 'remove', icon: '×', label: 'Retirer' } });
+  }).join('') + '</ol>';
+}
+
+function matchesSearch(t) {
+  const q = $('search').value.trim().toLowerCase();
+  if (parseKey(q)) return t.key.toLowerCase() === q;   // exact key ("8a" must not match "18A")
+  return !q || `${t.title} ${t.key} ${t.bpm} ${t.info}`.toLowerCase().includes(q);
+}
+
+function renderNext(set) {
+  const p = playlist();
+  const used = new Set(set.items);
+  const pool = p.tracks.filter(t => !used.has(t.id) && matchesSearch(t));
+  const last = set.items.length ? trackById(set.items[set.items.length - 1]) : null;
+  const add = { type: 'add', icon: '+', label: 'Ajouter au set', bpmFrom: last && last.bpm };
+  renderWheel(last, pool);
+  // Replay the entrance animation only when the reference track changes
+  const ref = last ? last.id : '';
+  $('nextList').classList.remove('swap');
+  if (ref !== lastSeen) { void $('nextList').offsetWidth; $('nextList').classList.add('swap'); lastSeen = ref; }
+  let i = 0;
+
+  if (!last) {
+    $('nextTitle').textContent = 'Premier titre';
+    $('nextList').innerHTML = '<ul>' + pool.map(t => trackRow(t, { action: add, i: i++ })).join('') + '</ul>';
+    return;
+  }
+  $('nextTitle').textContent = `Après « ${last.title} »`;
+  if (!last.key) {
+    $('nextList').innerHTML = '<p class="empty-state">Ce titre n\'a pas de clé : touche le « ? » pour la saisir.</p>';
+    return;
+  }
+  // Group compatible tracks by rule, closest BPM first.
+  const byBpm = (a, b) => Math.abs((a.bpm || 999) - last.bpm) - Math.abs((b.bpm || 999) - last.bpm);
+  let html = '';
+  for (const r of RULES) {
+    if (!ruleOn(r.id)) continue;
+    const list = pool.filter(t => relId(last.key, t.key) === r.id).sort(byBpm);
+    if (!list.length) continue;
+    html += `<h3 style="--i:${i++}">${esc(r.name)} <span class="count">${list.length}</span></h3><ul>${list.map(t => trackRow(t, { action: add, i: i++ })).join('')}</ul>`;
+  }
+  const noKey = pool.filter(t => !t.key);
+  if (noKey.length) {
+    html += `<details style="--i:${i++}"><summary>Titres sans clé (${noKey.length})</summary><ul>${noKey.map(t => trackRow(t, { action: add })).join('')}</ul></details>`;
+  }
+  $('nextList').innerHTML = html || '<p class="empty-state">Aucun titre compatible avec les règles actives.</p>';
+}
+
+/* ---------- Visuals ---------- */
+
+/* Annular sector path for the wheel, angles in degrees (0 = 3 o'clock). */
+function sector(r0, r1, a0, a1) {
+  const p = (r, a) => (100 + r * Math.cos(a * Math.PI / 180)).toFixed(2) + ' ' + (100 + r * Math.sin(a * Math.PI / 180)).toFixed(2);
+  return `M${p(r1, a0)} A${r1} ${r1} 0 0 1 ${p(r1, a1)} L${p(r0, a1)} A${r0} ${r0} 0 0 0 ${p(r0, a0)}Z`;
+}
+const mix = pct => `color-mix(in srgb, var(--fg) ${Math.round(pct)}%, var(--bg))`;
+
+/* Camelot wheel: outer ring = B (major), inner ring = A (minor), 12 at the top, then 1, 2… clockwise.
+   Built once, then only colors change so that CSS transitions can animate them. */
+function renderWheel(last, pool) {
+  const svg = $('wheel');
+  if (!svg.firstChild) {
+    let html = '';
+    for (const l of ['B', 'A']) for (let n = 1; n <= 12; n++) {
+      const c = n * 30 - 90, [r0, r1] = l === 'B' ? [66, 98] : [36, 66], rm = (r0 + r1) / 2;
+      const x = 100 + rm * Math.cos(c * Math.PI / 180), y = 100 + rm * Math.sin(c * Math.PI / 180);
+      html += `<g class="seg" data-key="${n}${l}"><title></title><path d="${sector(r0, r1, c - 15, c + 15)}"/>` +
+              `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}">${n}${l}</text></g>`;
+    }
+    svg.innerHTML = html + '<text class="center" id="wKey" x="100" y="99" font-size="17"></text>' +
+                           '<text class="center" id="wSub" x="100" y="114" font-size="8" style="fill:var(--muted);font-weight:500"></text>';
+  }
+  const counts = {};
+  for (const t of pool) if (t.key) counts[t.key] = (counts[t.key] || 0) + 1;
+  const max = Math.max(1, ...Object.values(counts));
+  const q = $('search').value.trim().toUpperCase();
+  const cur = last && last.key;
+
+  for (const g of svg.querySelectorAll('.seg')) {
+    const key = g.dataset.key, n = counts[key] || 0, rule = cur ? relId(cur, key) : null;
+    let level;   // 0..100: how dark the segment is
+    if (cur) level = key === cur ? 100 : rule && ruleOn(rule) ? (n ? 50 : 20) : 0;
+    else level = n ? 20 + 50 * n / max : 0;
+    g.querySelector('path').style.fill = level ? mix(level) : 'var(--bg)';
+    g.querySelector('text').style.fill = level > 40 ? 'var(--bg)' : level ? 'var(--fg)' : 'var(--muted)';
+    g.classList.toggle('picked', q === key);
+    const r = rule && RULES.find(x => x.id === rule);
+    g.querySelector('title').textContent = `${key} · ${n} titre${n > 1 ? 's' : ''}${r && key !== cur ? ' · ' + r.name : ''}`;
+  }
+  $('wKey').textContent = cur || (last ? '?' : pool.length || '');
+  $('wSub').textContent = last ? (last.bpm ? last.bpm + ' BPM' : '') : pool.length ? 'titres' : '';
+  $('legend').innerHTML = cur
+    ? `<span><i style="background:${mix(100)}"></i>Actuelle</span><span><i style="background:${mix(50)}"></i>Compatible</span><span><i style="background:${mix(20)}"></i>Compatible, aucun titre</span>`
+    : pool.length ? `<span><i style="background:${mix(60)}"></i>Plus la case est foncée, plus il y a de titres</span>` : '';
+}
+
+/* Set summary: three figures and a BPM curve labelled with keys. */
+function renderStats(items) {
+  if (!items.length) { $('setStats').innerHTML = ''; curveCount = 0; return; }
+  const bpms = items.map(t => t.bpm).filter(Boolean);
+  const total = items.reduce((s, t) => s + (t.dur || 0), 0);
+  const inRules = items.slice(1).filter((t, i) => relId(items[i].key, t.key)).length;
+  const avg = bpms.length ? Math.round(bpms.reduce((a, b) => a + b, 0) / bpms.length) : '–';
+  let html = `<div class="stats">
+    <div><b>${fmtDur(total) || '–'}</b><span>Durée</span></div>
+    <div><b>${avg}</b><span>BPM moyen</span></div>
+    <div><b>${items.length > 1 ? inRules + '/' + (items.length - 1) : '–'}</b><span>Enchaînements</span></div>
+  </div>`;
+
+  const pts = items.map((t, i) => ({ t, i })).filter(p => p.t.bpm);
+  if (pts.length >= 2) {
+    const W = 300, H = 96, px = 26, top = 20, bottom = H - 10;
+    let lo = Math.min(...bpms), hi = Math.max(...bpms);
+    if (hi - lo < 4) { const m = (hi + lo) / 2; lo = m - 2; hi = m + 2; }
+    const x = i => px + i * (W - px - 10) / Math.max(1, items.length - 1);
+    const y = b => bottom - (b - lo) / (hi - lo) * (bottom - top);
+    const d = pts.map((p, k) => (k ? 'L' : 'M') + x(p.i).toFixed(1) + ' ' + y(p.t.bpm).toFixed(1)).join(' ');
+    const showKeys = items.length <= 16;
+    const lastP = pts[pts.length - 1];
+    const redraw = items.length !== curveCount;
+    html += `<div class="curve"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe des BPM du set">
+      <line class="grid" x1="${px - 8}" x2="${W}" y1="${top}" y2="${top}"/><line class="grid" x1="${px - 8}" x2="${W}" y1="${bottom}" y2="${bottom}"/>
+      <text x="0" y="${top + 3}" style="text-anchor:start">${Math.round(hi)}</text>
+      <text x="0" y="${bottom + 3}" style="text-anchor:start">${Math.round(lo)}</text>
+      <path class="line ${redraw ? 'draw' : ''}" pathLength="1" d="${d}"/>
+      ${pts.map(p => `<circle class="dot ${p === lastP ? 'last' : ''}" cx="${x(p.i).toFixed(1)}" cy="${y(p.t.bpm).toFixed(1)}" r="${p === lastP ? 3.5 : 2.5}"/>` +
+        (showKeys && p.t.key ? `<text class="k" x="${x(p.i).toFixed(1)}" y="${(y(p.t.bpm) - 7).toFixed(1)}">${esc(p.t.key)}</text>` : '')).join('')}
+      <circle class="pulse" cx="${x(lastP.i).toFixed(1)}" cy="${y(lastP.t.bpm).toFixed(1)}" r="3.5"/>
+    </svg></div>`;
+  }
+  curveCount = items.length;
+  $('setStats').innerHTML = html;
+}
+
+/* ---------- Actions ---------- */
+
+function importPlaylist(text, name, update = false) {
+  const tracks = parsePlaylist(text);
+  if (!tracks.length) { toast('Aucun titre reconnu'); return; }
+  if (update && playlist()) return updatePlaylist(playlist(), tracks);
+  const set = { id: uid(), name: 'Set 1', items: [] };
+  const pl = { id: uid(), name: name || 'Playlist ' + (db.playlists.length + 1), tracks, sets: [set], setId: set.id };
+  db.playlists.push(pl); db.plId = pl.id;
+  save(); render();
+  const noKey = tracks.filter(t => !t.key).length;
+  toast(`${tracks.length} titres importés${noKey ? ` · ${noKey} sans clé` : ''}`);
+}
+
+/* Replace the tracks of an existing playlist, keeping its sets and hand-typed keys. */
+function updatePlaylist(p, tracks) {
+  const old = new Map(p.tracks.map(t => [t.id, t]));
+  for (const t of tracks) {
+    const o = old.get(t.id);
+    if (o && !t.key && o.key) t.key = o.key;
+  }
+  const ids = new Set(tracks.map(t => t.id));
+  let lost = 0;
+  for (const s of p.sets) {
+    const before = s.items.length;
+    s.items = s.items.filter(id => ids.has(id));
+    lost += before - s.items.length;
+  }
+  const added = tracks.filter(t => !old.has(t.id)).length;
+  p.tracks = tracks;
+  save(); render();
+  toast(`Playlist mise à jour · ${added} nouveau${added > 1 ? 'x' : ''}${lost ? ` · ${lost} retiré${lost > 1 ? 's' : ''} des sets` : ''}`, 3000);
+}
+
+/* ---------- Backup ---------- */
+
+async function exportBackup() {
+  const data = JSON.stringify({ app: 'camelot', version: 1, date: new Date().toISOString(), ...db });
+  const name = `camelot-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([data], name, { type: 'application/json' });
+  // On phones, the share sheet offers "Save to Files"; elsewhere, a plain download.
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); } catch {}
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Sauvegarde téléchargée');
+}
+
+/* Merge a backup into the current data: playlists with the same id are replaced, others added. */
+async function importBackup(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { data = null; }
+  if (!data || !Array.isArray(data.playlists)) { toast('Fichier de sauvegarde invalide'); return; }
+  const n = data.playlists.length;
+  const replaced = data.playlists.filter(p => db.playlists.some(x => x.id === p.id)).length;
+  if (!confirm(`Restaurer ${n} playlist${n > 1 ? 's' : ''} ?${replaced ? `\n${replaced} existante${replaced > 1 ? 's' : ''} sera remplacée${replaced > 1 ? 's' : ''}.` : ''}`)) return;
+  migrate(data);
+  for (const p of data.playlists) {
+    const i = db.playlists.findIndex(x => x.id === p.id);
+    if (i >= 0) db.playlists[i] = p; else db.playlists.push(p);
+  }
+  db.plId = data.plId && db.playlists.some(p => p.id === data.plId) ? data.plId : db.playlists[0].id;
+  save(); render();
+  toast('Sauvegarde restaurée');
+}
+
+async function readFile(file) {
+  return decodeBytes(await file.arrayBuffer());
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const p = playlist(), set = currentSet();
+  if (b.dataset.proxy) { $('menuDlg').close(); $(b.dataset.proxy).click(); }
+  else if ('close' in b.dataset) $('menuDlg').close();
+  else if ('toggleSet' in b.dataset) { showFullSet = !showFullSet; render(); }
+  else if (b.dataset.rule) { db.rules[b.dataset.rule] = !ruleOn(b.dataset.rule); save(); render(); }
+  else if (b.dataset.add) {
+    const id = b.dataset.add;
+    const prev = set.items.length && trackById(set.items[set.items.length - 1]);
+    const g = prev && bpmGap(prev.bpm, trackById(id).bpm);
+    animateOut(b, () => {
+      set.items.push(id); justAdded = id; $('search').value = ''; save(); render(); justAdded = null;
+      if (g && g.warn) toast(`⚠ Écart de BPM ${gapLabel(g)} avec le titre précédent`, 3000);
+    });
+  }
+  else if (b.dataset.remove) {
+    const id = b.dataset.remove;
+    animateOut(b, () => { set.items.splice(set.items.indexOf(id), 1); save(); render(); });
+  }
+  else if (b.dataset.editKey) {
+    const t = trackById(b.dataset.editKey);
+    const v = prompt(`Clé de « ${t.title} » (ex. 8A, Am, F#m)`, t.key);
+    if (v === null) return;
+    const k = normKey(v);
+    if (v.trim() && !k) { toast('Clé non reconnue'); return; }
+    t.key = k; save(); render();
+  }
+});
+
+/* Slide a row out, then apply the change. */
+function animateOut(button, done) {
+  const row = button.closest('.track');
+  if (!row || matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+  row.classList.add('leave');
+  setTimeout(done, 170);
+}
+
+/* Tap a key on the wheel to filter the list by that key; tap again to clear. */
+$('wheel').onclick = e => {
+  const g = e.target.closest('.seg');
+  if (!g || !playlist()) return;
+  $('search').value = $('search').value.trim().toUpperCase() === g.dataset.key ? '' : g.dataset.key;
+  renderNext(currentSet());
+};
+
+$('menuBtn').onclick = () => {
+  for (const b of document.querySelectorAll('[data-proxy]')) b.disabled = $(b.dataset.proxy).disabled;
+  $('menuDlg').showModal();
+};
+// Close the sheet when tapping the backdrop
+$('menuDlg').onclick = e => {
+  const r = $('menuDlg').getBoundingClientRect();
+  if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) $('menuDlg').close();
+};
+
+$('importBtn').onclick = () => {
+  const p = playlist();
+  $('importDlg').returnValue = ''; $('impName').value = ''; $('impText').value = '';
+  $('impUpdate').checked = false;
+  $('impUpdateRow').hidden = !p;
+  if (p) $('impUpdateLabel').textContent = `Mettre à jour « ${p.name} » (garde les sets et les clés saisies)`;
+  $('importDlg').showModal();
+};
+$('impFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('impText').value = await readFile(f);
+  if (!$('impName').value) $('impName').value = f.name.replace(/\.[^.]+$/, '');
+  e.target.value = '';
+};
+$('importDlg').addEventListener('close', () => {
+  if ($('importDlg').returnValue === 'ok' && $('impText').value.trim()) {
+    importPlaylist($('impText').value, $('impName').value.trim(), $('impUpdate').checked);
+  }
+});
+
+$('backupBtn').onclick = exportBackup;
+$('restoreBtn').onclick = () => $('restoreFile').click();
+$('restoreFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
+
+$('plSelect').onchange = e => { db.plId = e.target.value; save(); render(); };
+$('plDelete').onclick = () => {
+  const p = playlist();
+  if (!confirm(`Supprimer la playlist « ${p.name} » et ses sets ?`)) return;
+  db.playlists = db.playlists.filter(x => x !== p);
+  db.plId = db.playlists[0]?.id || null; save(); render();
+};
+$('setSelect').onchange = e => { playlist().setId = e.target.value; save(); render(); };
+$('setNew').onclick = () => {
+  const p = playlist();
+  const name = prompt('Nom du set', 'Set ' + (p.sets.length + 1));
+  if (!name) return;
+  const s = { id: uid(), name, items: [] };
+  p.sets.push(s); p.setId = s.id; save(); render();
+};
+$('setRename').onclick = () => {
+  const s = currentSet(), name = prompt('Nouveau nom', s.name);
+  if (name) { s.name = name; save(); render(); }
+};
+$('setDelete').onclick = () => {
+  const p = playlist(), s = currentSet();
+  if (!confirm(`Supprimer « ${s.name} » ?`)) return;
+  p.sets = p.sets.filter(x => x !== s);
+  if (!p.sets.length) p.sets.push({ id: uid(), name: 'Set 1', items: [] });
+  p.setId = p.sets[0].id; save(); render();
+};
+$('setCopy').onclick = async () => {
+  const lines = currentSet().items.map(trackById).filter(Boolean)
+    .map((t, i) => [i + 1, t.title, t.key, t.bpm || '', fmtDur(t.dur)].join('  ').trim());
+  try { await navigator.clipboard.writeText(lines.join('\n')); toast('Set copié'); }
+  catch { prompt('Copie le set :', lines.join(' | ')); }
+};
+$('search').oninput = () => renderNext(currentSet());
+
+/* Drag & drop anywhere on the page */
+let dragDepth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', async e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  const f = e.dataTransfer.files[0];
+  if (f) { $('importDlg').open && $('importDlg').close(); importPlaylist(await readFile(f), f.name.replace(/\.[^.]+$/, '')); }
+});
+
+/* Offline support */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+render();
+</script>
+</body>
+</html>
