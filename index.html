@@ -107,9 +107,12 @@
 
   /* Track rows */
   ol, ul { list-style: none; margin: 0; padding: 0; }
-  .track { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .track { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); position: relative; isolation: isolate; }
   .track .main { flex: 1; min-width: 0; cursor: pointer; }
-  .track.focus { background: var(--soft); border-radius: 8px; box-shadow: inset 3px 0 0 var(--fg); }
+  /* Selected track: a soft background behind the track itself (not its transition label) and an inverted key */
+  .track.focus::after { content: ""; position: absolute; z-index: -1; left: -6px; right: -6px; top: 3px; bottom: 3px; background: var(--soft); border-radius: var(--radius); animation: fadeIn .2s ease-out; }
+  .track.focus.has-link::after { top: 19px; }
+  .track.focus .key { background: var(--fg); color: var(--bg); }
   .grip { flex: none; width: 20px; align-self: stretch; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-size: 15px; letter-spacing: -3px; }
   .track.dragging { animation: none !important; position: relative; z-index: 3; background: var(--bg); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); cursor: grabbing; }
   .sorting .link span { opacity: .35; }   /* labels may be stale while dragging; refreshed on drop */
@@ -145,7 +148,7 @@
   /* Transition label, inside the row of the track it leads to, so that it moves with it */
   .track.has-link { flex-wrap: wrap; padding-top: 0; }
   .link { flex: 0 0 100%; font-size: 11px; color: var(--muted); padding: 2px 0 2px 50px; letter-spacing: .03em; position: relative; }
-  .link::before { content: ""; position: absolute; left: 51px; top: -9px; bottom: -9px; border-left: 1px dashed var(--muted); opacity: .5; }
+  .link::before { content: ""; position: absolute; left: 51px; top: -5px; bottom: -3px; border-left: 1px dashed var(--muted); opacity: .5; }
   .link span { background: var(--bg); position: relative; padding: 0 6px; }
   .link b { font-weight: 500; }
   .link b.warn { color: var(--fg); font-weight: 700; }
