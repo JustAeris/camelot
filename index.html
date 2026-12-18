@@ -98,6 +98,8 @@
     /* Long sets: only the last tracks are shown until expanded */
     #setList.collapsed li:not(:nth-last-child(-n+5)) { display: none; }
     .more { display: block; width: 100%; margin-top: 8px; color: var(--muted); }
+    #setList.focusing li { display: flex !important; }   /* never hide the focused row */
+    .grip { width: 28px; }
   }
   h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
   h3 { font-size: 14px; margin: 20px 0 6px; display: flex; gap: 8px; align-items: baseline; }
@@ -106,7 +108,32 @@
   /* Track rows */
   ol, ul { list-style: none; margin: 0; padding: 0; }
   .track { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .track .main { flex: 1; min-width: 0; }
+  .track .main { flex: 1; min-width: 0; cursor: pointer; }
+  .track.focus { background: var(--soft); border-radius: 8px; box-shadow: inset 3px 0 0 var(--fg); }
+  .grip { flex: none; width: 20px; align-self: stretch; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-size: 15px; letter-spacing: -3px; }
+  .track.dragging { position: relative; z-index: 3; background: var(--bg); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); cursor: grabbing; }
+  .sorting .link { display: none; }
+
+  /* Reference bar: shown when suggestions are computed from another track than the last one */
+  .focusbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--fg); color: var(--bg); border-radius: var(--radius); padding: 8px 8px 8px 12px; margin: 0 0 14px; font-size: 14px; animation: fadeUp .25s ease-out; }
+  .focusbar .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .focusbar small { display: block; opacity: .7; font-size: 12px; }
+  .focusbar button { background: var(--fg); color: var(--bg); border-color: color-mix(in srgb, var(--bg) 40%, var(--fg)); min-height: 34px; }
+  .focusbar button.primary { background: var(--bg); color: var(--fg); border-color: var(--bg); }
+  #nextTitle { scroll-margin-top: 160px; }
+
+  /* Playlist editor */
+  dialog.wide { width: min(780px, calc(100vw - 24px)); }
+  dialog.wide[open] { display: flex; flex-direction: column; gap: 10px; }
+  .edit-tools { display: flex; gap: 8px; }
+  .ehead, .erow { display: grid; grid-template-columns: 1fr 62px 70px 70px 34px; gap: 6px; align-items: center; }
+  .ehead { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 0 2px; }
+  .erow { padding: 3px 0; }
+  .erow.leave { animation: leave .18s ease-in forwards; }
+  .erow input { width: 100%; min-width: 0; background: var(--soft); border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; outline: none; transition: border-color .3s; }
+  .erow input:focus { border-color: var(--fg); }
+  .erow input.saved { border-color: var(--muted); }
+  #editList { overflow: auto; max-height: 55vh; flex: 1; }
   .track .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track .meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .key {
@@ -188,6 +215,18 @@
   dialog[open]::backdrop { animation: fadeIn .2s ease-out; }
   .rules button, .key, button { transition: background-color .2s, color .2s, border-color .2s, opacity .15s; }
   .empty-state { animation: fadeIn .4s ease-out; }
+  /* Phone overrides for the parts defined above (must come after them) */
+  @media (max-width: 760px) {
+    .focusbar { position: sticky; top: 0; z-index: 2; }
+    #nextTitle { scroll-margin-top: 8px; }
+    dialog.wide { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0;
+      padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); }
+    dialog.wide[open] { animation: slideUp .28s cubic-bezier(.2, .8, .2, 1); }
+    .ehead { display: none; }
+    .erow { grid-template-columns: 1fr 1fr 1fr 40px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .erow .et { grid-column: 1 / -1; }
+    #editList { max-height: none; }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
   }
@@ -200,6 +239,7 @@
     <h1>Camelot</h1>
     <select id="plSelect" aria-label="Playlist"></select>
     <button class="primary" id="importBtn">Importer</button>
+    <button class="desk" id="editBtn" title="Modifier les titres de la playlist">Modifier</button>
     <button class="desk" id="plDelete" title="Supprimer la playlist">Supprimer</button>
     <button class="desk" id="backupBtn" title="Télécharger toutes les playlists et les sets">Sauvegarder</button>
     <button class="desk" id="restoreBtn" title="Recharger une sauvegarde">Restaurer</button>
@@ -224,6 +264,7 @@
   </section>
   <section>
     <h2 id="nextTitle">Suivants</h2>
+    <div id="focusBar"></div>
     <div class="wheel-wrap">
       <svg id="wheel" viewBox="0 0 200 200" role="img" aria-label="Roue Camelot"></svg>
       <div class="legend" id="legend"></div>
@@ -250,6 +291,18 @@
   </form>
 </dialog>
 
+<dialog id="editDlg" class="wide">
+  <h2>Modifier la playlist</h2>
+  <input type="text" id="editName" placeholder="Nom de la playlist" aria-label="Nom de la playlist">
+  <div class="edit-tools">
+    <input type="search" id="editSearch" placeholder="Rechercher un titre…" autocomplete="off">
+    <button id="editAdd">Ajouter</button>
+  </div>
+  <div class="ehead"><span>Artiste - Titre</span><span>Clé</span><span>BPM</span><span>Durée</span><span></span></div>
+  <div id="editList"></div>
+  <div class="row" style="justify-content:flex-end"><button class="primary" id="editDone">Terminé</button></div>
+</dialog>
+
 <!-- Phone only: secondary actions. Each entry clicks the matching desktop button. -->
 <dialog id="menuDlg" class="sheet">
   <h2>Set</h2>
@@ -258,6 +311,7 @@
   <button data-proxy="setCopy">Copier la tracklist</button>
   <button data-proxy="setDelete">Supprimer le set</button>
   <h2>Playlist</h2>
+  <button data-proxy="editBtn">Modifier la playlist</button>
   <button data-proxy="plDelete">Supprimer la playlist</button>
   <h2>Données</h2>
   <button data-proxy="backupBtn">Sauvegarder (fichier)</button>
@@ -534,7 +588,7 @@ function render() {
   $('setSelect').innerHTML = p ? p.sets.map(s => `<option value="${s.id}" ${s === set ? 'selected' : ''}>${esc(s.name)} (${s.items.length})</option>`).join('') : '';
   $('search').hidden = !p;
   $('backupBtn').disabled = !db.playlists.length;
-  for (const id of ['plDelete', 'setSelect', 'setNew', 'setRename', 'setCopy', 'setDelete']) $(id).disabled = !p;
+  for (const id of ['editBtn', 'plDelete', 'setSelect', 'setNew', 'setRename', 'setCopy', 'setDelete']) $(id).disabled = !p;
 
   $('rules').innerHTML = RULES.map(r => `<button data-rule="${r.id}" aria-pressed="${ruleOn(r.id)}">${esc(r.name)}</button>`).join('');
 
@@ -549,14 +603,14 @@ function render() {
   renderNext(set);
 }
 
-function trackRow(t, { num, action, i = 0 } = {}) {
+function trackRow(t, { num, action, i = 0, focus = false } = {}) {
   const g = action && bpmGap(action.bpmFrom, t.bpm);
   const meta = [
     t.bpm ? t.bpm + ' BPM' + (g ? ` (${g.warn ? '⚠ ' : ''}${gapLabel(g)})` : '') : '',
     fmtDur(t.dur), t.info && !/[\\/]/.test(t.info) ? t.info : '',
   ].filter(Boolean).join(' · ');
-  return `<li class="track ${t.id === justAdded && num ? 'enter' : ''}" style="--i:${i}">
-    ${num ? `<span class="num">${num}</span>` : ''}
+  return `<li class="track ${t.id === justAdded && num ? 'enter' : ''} ${focus ? 'focus' : ''}" data-id="${t.id}" style="--i:${i}">
+    ${num ? `<span class="grip" data-grip title="Glisser pour déplacer">⋮⋮</span><span class="num">${num}</span>` : ''}
     <button class="key ${t.key ? '' : 'empty'}" data-edit-key="${t.id}" title="Modifier la clé">${esc(t.key || '?')}</button>
     <div class="main"><div class="title">${esc(t.title)}</div><div class="meta">${esc(meta)}</div></div>
     ${action ? `<button class="icon" data-${action.type}="${t.id}" title="${action.label}">${action.icon}</button>` : ''}
@@ -565,6 +619,21 @@ function trackRow(t, { num, action, i = 0 } = {}) {
 
 let showFullSet = false;   // phone only: expand the collapsed set list
 let justAdded = null;      // id of the track just added, animated once
+let focusId = null;        // track the suggestions are computed from; null = last track of the set
+
+/* Which track the suggestions follow, and what "+" does:
+   end = after the last track, insert = after a track inside the set, preview = after a track not in the set yet. */
+function reference(set) {
+  const last = set.items.length ? trackById(set.items[set.items.length - 1]) : null;
+  const f = focusId && trackById(focusId);
+  if (!f || f === last) { focusId = null; return { ref: last, mode: 'end' }; }
+  return { ref: f, mode: set.items.includes(f.id) ? 'insert' : 'preview' };
+}
+function setFocus(id) {
+  focusId = id;
+  render();
+  $('nextTitle').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}
 let lastSeen = null;       // last track of the set at previous render, to animate suggestions when it changes
 let curveCount = 0;        // set length at previous render, to redraw the curve only when it changes
 function renderSet(set) {
@@ -575,6 +644,7 @@ function renderSet(set) {
   if (!items.length) { $('setList').innerHTML = '<p class="empty-state">Choisis le premier titre à droite.</p>'; return; }
   const hidden = items.length - 3;
   $('setList').classList.toggle('collapsed', hidden > 0 && !showFullSet);
+  $('setList').classList.toggle('focusing', set.items.indexOf(focusId) >= 0 && set.items.indexOf(focusId) < hidden);
   const more = hidden > 0 ? `<button class="more" data-toggle-set>${showFullSet ? 'Réduire' : `Afficher tout le set (${hidden} de plus)`}</button>` : '';
   $('setList').innerHTML = more + '<ol>' + items.map((t, i) => {
     let link = '';
@@ -584,8 +654,19 @@ function renderSet(set) {
       const bpm = g && (g.warn || g.factor !== 1) ? ` · <b class="${g.warn ? 'warn' : ''}">${g.warn ? '⚠ BPM ' : ''}${gapLabel(g)}</b>` : '';
       link = `<li class="link"><span>${r ? esc(r.name) : 'hors règles'}${bpm}</span></li>`;
     }
-    return link + trackRow(t, { num: i + 1, action: { type: 'remove', icon: '×', label: 'Retirer' } });
+    return link + trackRow(t, { num: i + 1, focus: t.id === focusId, action: { type: 'remove', icon: '×', label: 'Retirer' } });
   }).join('') + '</ol>';
+}
+
+function renderFocusBar(set, ref, mode) {
+  if (mode === 'end') { $('focusBar').innerHTML = ''; return; }
+  const pos = set.items.indexOf(ref.id) + 1;
+  $('focusBar').innerHTML = `<div class="focusbar">
+    <div class="txt">${mode === 'insert' ? `Insertion après le n°${pos}` : 'Aperçu (pas encore dans le set)'}
+      <small>${mode === 'insert' ? '« + » insère le titre à cet endroit' : '« + » ajoute ce titre puis celui choisi'}</small></div>
+    ${mode === 'preview' ? '<button data-focus-add>Ajouter au set</button>' : ''}
+    <button class="primary" data-focus-end>Retour à la fin</button>
+  </div>`;
 }
 
 function matchesSearch(t) {
@@ -598,8 +679,9 @@ function renderNext(set) {
   const p = playlist();
   const used = new Set(set.items);
   const pool = p.tracks.filter(t => !used.has(t.id) && matchesSearch(t));
-  const last = set.items.length ? trackById(set.items[set.items.length - 1]) : null;
-  const add = { type: 'add', icon: '+', label: 'Ajouter au set', bpmFrom: last && last.bpm };
+  const { ref: last, mode } = reference(set);
+  const add = { type: 'add', icon: '+', label: mode === 'preview' ? 'Ajouter les deux titres au set' : 'Ajouter au set', bpmFrom: last && last.bpm };
+  renderFocusBar(set, last, mode);
   renderWheel(last, pool);
   // Replay the entrance animation only when the reference track changes
   const ref = last ? last.id : '';
@@ -612,7 +694,8 @@ function renderNext(set) {
     $('nextList').innerHTML = '<ul>' + pool.map(t => trackRow(t, { action: add, i: i++ })).join('') + '</ul>';
     return;
   }
-  $('nextTitle').textContent = `Après « ${last.title} »`;
+  $('nextTitle').textContent = mode === 'insert' ? `Insérer après « ${last.title} »`
+    : mode === 'preview' ? `Aperçu après « ${last.title} »` : `Après « ${last.title} »`;
   if (!last.key) {
     $('nextList').innerHTML = '<p class="empty-state">Ce titre n\'a pas de clé : touche le « ? » pour la saisir.</p>';
     return;
@@ -793,6 +876,13 @@ async function readFile(file) {
 }
 
 document.addEventListener('click', e => {
+  // Tap a track (outside its buttons) to see what could follow it; tap again to go back to the end.
+  const main = e.target.closest('#setList .main, #nextList .main');
+  if (main) {
+    const id = main.closest('.track').dataset.id;
+    setFocus(focusId === id ? null : id);
+    return;
+  }
   const b = e.target.closest('button');
   if (!b) return;
   const p = playlist(), set = currentSet();
@@ -802,16 +892,24 @@ document.addEventListener('click', e => {
   else if (b.dataset.rule) { db.rules[b.dataset.rule] = !ruleOn(b.dataset.rule); save(); render(); }
   else if (b.dataset.add) {
     const id = b.dataset.add;
-    const prev = set.items.length && trackById(set.items[set.items.length - 1]);
+    const { ref: prev, mode } = reference(set);
     const g = prev && bpmGap(prev.bpm, trackById(id).bpm);
+    // end: append; insert: right after the focused track; preview: append the previewed track, then this one
+    const at = mode === 'insert' ? set.items.indexOf(prev.id) + 1 : set.items.length;
+    const ids = mode === 'preview' ? [prev.id, id] : [id];
     animateOut(b, () => {
-      set.items.push(id); justAdded = id; $('search').value = ''; save(); render(); justAdded = null;
+      set.items.splice(at, 0, ...ids);
+      focusId = mode === 'insert' ? id : null;   // keep inserting after the new track
+      justAdded = id; $('search').value = ''; save(); render(); justAdded = null;
       if (g && g.warn) toast(`⚠ Écart de BPM ${gapLabel(g)} avec le titre précédent`, 3000);
     });
   }
+  else if ('focusEnd' in b.dataset) setFocus(null);
+  else if ('focusAdd' in b.dataset) { set.items.push(focusId); justAdded = focusId; focusId = null; save(); render(); justAdded = null; }
+  else if (b.dataset.delTrack) deleteTrack(b);
   else if (b.dataset.remove) {
     const id = b.dataset.remove;
-    animateOut(b, () => { set.items.splice(set.items.indexOf(id), 1); save(); render(); });
+    animateOut(b, () => { set.items.splice(set.items.indexOf(id), 1); if (focusId === id) focusId = null; save(); render(); });
   }
   else if (b.dataset.editKey) {
     const t = trackById(b.dataset.editKey);
@@ -873,14 +971,14 @@ $('backupBtn').onclick = exportBackup;
 $('restoreBtn').onclick = () => $('restoreFile').click();
 $('restoreFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
 
-$('plSelect').onchange = e => { db.plId = e.target.value; save(); render(); };
+$('plSelect').onchange = e => { db.plId = e.target.value; focusId = null; save(); render(); };
 $('plDelete').onclick = () => {
   const p = playlist();
   if (!confirm(`Supprimer la playlist « ${p.name} » et ses sets ?`)) return;
   db.playlists = db.playlists.filter(x => x !== p);
   db.plId = db.playlists[0]?.id || null; save(); render();
 };
-$('setSelect').onchange = e => { playlist().setId = e.target.value; save(); render(); };
+$('setSelect').onchange = e => { playlist().setId = e.target.value; focusId = null; save(); render(); };
 $('setNew').onclick = () => {
   const p = playlist();
   const name = prompt('Nom du set', 'Set ' + (p.sets.length + 1));
@@ -917,6 +1015,142 @@ addEventListener('drop', async e => {
   const f = e.dataTransfer.files[0];
   if (f) { $('importDlg').open && $('importDlg').close(); importPlaylist(await readFile(f), f.name.replace(/\.[^.]+$/, '')); }
 });
+
+/* ---------- Reorder the set by dragging a row by its grip (mouse and touch) ---------- */
+
+let dragging = false;
+// Block page scrolling while a row is dragged (needed on iOS, where touch-action alone is not always honoured)
+addEventListener('touchmove', e => { if (dragging) e.preventDefault(); }, { passive: false });
+let dragEndedAt = 0;   // a drag can end with a stray click on the row: ignore it
+addEventListener('click', e => {
+  if (Date.now() - dragEndedAt < 400 && e.target.closest('#setList')) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+
+document.addEventListener('pointerdown', e => {
+  const grip = e.target.closest('[data-grip]');
+  if (!grip || e.button > 0) return;
+  e.preventDefault();
+  const li = grip.closest('.track'), ol = li.parentNode;
+  const startY = e.clientY, top0 = li.getBoundingClientRect().top;
+  // Show every row and hide the transition labels while dragging
+  ol.querySelectorAll('.link').forEach(l => l.remove());
+  $('setList').classList.remove('collapsed');
+  ol.classList.add('sorting'); li.classList.add('dragging');
+  dragging = true;
+  let shift = 0, lastY = startY;
+
+  // Keep the row under the pointer, whatever its position in the list
+  const place = y => {
+    const layoutTop = li.getBoundingClientRect().top - shift;
+    shift = top0 + (y - startY) - layoutTop;
+    li.style.transform = `translateY(${shift}px)`;
+  };
+  const move = ev => {
+    lastY = ev.clientY;
+    const rows = [...ol.querySelectorAll('.track:not(.dragging)')];
+    const before = rows.find(r => { const b = r.getBoundingClientRect(); return lastY < b.top + b.height / 2; }) || null;
+    if (li.nextElementSibling !== before) ol.insertBefore(li, before);
+    if (lastY < 60) scrollBy(0, -12); else if (lastY > innerHeight - 60) scrollBy(0, 12);
+    place(lastY);
+  };
+  // Listen on the document: moving the row in the DOM would drop a pointer capture
+  const end = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
+    li.style.transform = '';
+    dragEndedAt = Date.now();
+    dragging = false;
+    const set = currentSet(), order = [...ol.querySelectorAll('.track')].map(r => r.dataset.id);
+    const changed = order.join() !== set.items.join();
+    set.items = order;
+    save(); render();
+    if (changed) toast('Set réordonné');
+  };
+  place(startY);
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+});
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && focusId && !document.querySelector('dialog[open]')) setFocus(null);
+});
+
+/* ---------- Playlist editor ---------- */
+
+function editRow(t) {
+  return `<div class="erow" data-id="${t.id}">
+    <input class="et" data-f="title" value="${esc(t.title)}" placeholder="Artiste - Titre" aria-label="Titre">
+    <input data-f="key" value="${esc(t.key)}" placeholder="Clé" aria-label="Clé" autocapitalize="characters" autocomplete="off">
+    <input data-f="bpm" value="${t.bpm || ''}" placeholder="BPM" inputmode="decimal" aria-label="BPM" autocomplete="off">
+    <input data-f="dur" value="${fmtDur(t.dur)}" placeholder="m:ss" inputmode="numeric" aria-label="Durée" autocomplete="off">
+    <button class="icon" data-del-track="${t.id}" title="Supprimer le titre">×</button>
+  </div>`;
+}
+
+$('editBtn').onclick = () => {
+  const p = playlist();
+  $('editName').value = p.name;
+  $('editSearch').value = '';
+  $('editList').innerHTML = p.tracks.map(editRow).join('');
+  $('editDlg').showModal();
+};
+
+// Each field is saved when it loses focus, after validation
+$('editList').addEventListener('change', e => {
+  const input = e.target, t = trackById(input.closest('.erow').dataset.id), v = input.value.trim();
+  switch (input.dataset.f) {
+    case 'title': if (v) t.title = v; input.value = t.title; break;
+    case 'key': {
+      const k = normKey(v);
+      if (v && !k) { toast('Clé non reconnue (ex. 8A, Am, F#m)'); input.value = t.key; return; }
+      t.key = k; input.value = k; break;
+    }
+    case 'bpm': t.bpm = parseBpm(v); input.value = t.bpm || ''; break;
+    case 'dur': t.dur = parseDur(v) || (/^\d+$/.test(v) ? +v * 60 : 0); input.value = fmtDur(t.dur); break;
+  }
+  save();
+  input.classList.add('saved'); setTimeout(() => input.classList.remove('saved'), 700);
+});
+
+$('editName').onchange = () => { const v = $('editName').value.trim(); if (v) { playlist().name = v; save(); } };
+
+$('editSearch').oninput = () => {
+  const q = $('editSearch').value.trim().toLowerCase();
+  for (const row of $('editList').children) {
+    const t = trackById(row.dataset.id);
+    row.hidden = !!q && !`${t.title} ${t.key} ${t.bpm}`.toLowerCase().includes(q);
+  }
+};
+
+$('editAdd').onclick = () => {
+  const p = playlist();
+  let id = trackId({ title: 'nouveau ' + Date.now() });
+  const t = { id, title: 'Nouveau titre', key: '', bpm: 0, dur: 0, info: '' };
+  p.tracks.unshift(t); save();
+  $('editSearch').value = '';
+  $('editList').insertAdjacentHTML('afterbegin', editRow(t));
+  for (const row of $('editList').children) row.hidden = false;
+  const input = $('editList').querySelector('.et');
+  $('editList').scrollTop = 0; input.focus(); input.select();
+};
+
+function deleteTrack(b) {
+  const p = playlist(), id = b.dataset.delTrack, t = trackById(id);
+  const inSets = p.sets.filter(s => s.items.includes(id));
+  if (inSets.length && !confirm(`« ${t.title} » est dans ${inSets.length > 1 ? inSets.length + ' sets' : 'le set « ' + inSets[0].name + ' »'}. Le supprimer quand même ?`)) return;
+  p.tracks = p.tracks.filter(x => x.id !== id);
+  for (const s of p.sets) s.items = s.items.filter(x => x !== id);
+  if (focusId === id) focusId = null;
+  save();
+  const row = b.closest('.erow');
+  row.classList.add('leave');
+  setTimeout(() => row.remove(), 170);
+}
+
+$('editDone').onclick = () => { document.activeElement?.blur?.(); $('editDlg').close(); };   // blur first so the last edit is saved
+$('editDlg').addEventListener('close', render);
 
 /* Offline support */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
