@@ -1,5 +1,5 @@
 // Offline cache: serve from cache, refresh in the background (stale-while-revalidate).
-const CACHE = 'camelot-v4';
+const CACHE = 'camelot-v5';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

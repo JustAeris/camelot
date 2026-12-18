@@ -96,7 +96,7 @@
     #importBtn { order: -1; }
     button.icon { width: 40px; }
     /* Long sets: only the last tracks are shown until expanded */
-    #setList.collapsed li:not(:nth-last-child(-n+5)) { display: none; }
+    #setList.collapsed li:not(:nth-last-child(-n+3)) { display: none; }
     .more { display: block; width: 100%; margin-top: 8px; color: var(--muted); }
     #setList.focusing li { display: flex !important; }   /* never hide the focused row */
     .grip { width: 28px; }
@@ -111,8 +111,8 @@
   .track .main { flex: 1; min-width: 0; cursor: pointer; }
   .track.focus { background: var(--soft); border-radius: 8px; box-shadow: inset 3px 0 0 var(--fg); }
   .grip { flex: none; width: 20px; align-self: stretch; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-size: 15px; letter-spacing: -3px; }
-  .track.dragging { position: relative; z-index: 3; background: var(--bg); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); cursor: grabbing; }
-  .sorting .link { display: none; }
+  .track.dragging { animation: none !important; position: relative; z-index: 3; background: var(--bg); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); cursor: grabbing; }
+  .sorting .link span { opacity: .35; }   /* labels may be stale while dragging; refreshed on drop */
 
   /* Reference bar: shown when suggestions are computed from another track than the last one */
   .focusbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--fg); color: var(--bg); border-radius: var(--radius); padding: 8px 8px 8px 12px; margin: 0 0 14px; font-size: 14px; animation: fadeUp .25s ease-out; }
@@ -142,7 +142,9 @@
   }
   .key.empty { border-style: dashed; color: var(--muted); border-color: var(--muted); }
   .num { flex: none; width: 20px; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
-  .link { font-size: 11px; color: var(--muted); padding: 2px 0 2px 50px; letter-spacing: .03em; position: relative; }
+  /* Transition label, inside the row of the track it leads to, so that it moves with it */
+  .track.has-link { flex-wrap: wrap; padding-top: 0; }
+  .link { flex: 0 0 100%; font-size: 11px; color: var(--muted); padding: 2px 0 2px 50px; letter-spacing: .03em; position: relative; }
   .link::before { content: ""; position: absolute; left: 51px; top: -9px; bottom: -9px; border-left: 1px dashed var(--muted); opacity: .5; }
   .link span { background: var(--bg); position: relative; padding: 0 6px; }
   .link b { font-weight: 500; }
@@ -603,13 +605,13 @@ function render() {
   renderNext(set);
 }
 
-function trackRow(t, { num, action, i = 0, focus = false } = {}) {
+function trackRow(t, { num, action, i = 0, focus = false, link = '' } = {}) {
   const g = action && bpmGap(action.bpmFrom, t.bpm);
   const meta = [
     t.bpm ? t.bpm + ' BPM' + (g ? ` (${g.warn ? '⚠ ' : ''}${gapLabel(g)})` : '') : '',
     fmtDur(t.dur), t.info && !/[\\/]/.test(t.info) ? t.info : '',
   ].filter(Boolean).join(' · ');
-  return `<li class="track ${t.id === justAdded && num ? 'enter' : ''} ${focus ? 'focus' : ''}" data-id="${t.id}" style="--i:${i}">
+  return `<li class="track ${t.id === justAdded && num ? 'enter' : ''} ${focus ? 'focus' : ''} ${link ? 'has-link' : ''}" data-id="${t.id}" style="--i:${i}">${link}
     ${num ? `<span class="grip" data-grip title="Glisser pour déplacer">⋮⋮</span><span class="num">${num}</span>` : ''}
     <button class="key ${t.key ? '' : 'empty'}" data-edit-key="${t.id}" title="Modifier la clé">${esc(t.key || '?')}</button>
     <div class="main"><div class="title">${esc(t.title)}</div><div class="meta">${esc(meta)}</div></div>
@@ -652,9 +654,9 @@ function renderSet(set) {
       const r = RULES.find(x => x.id === relId(items[i - 1].key, t.key));
       const g = bpmGap(items[i - 1].bpm, t.bpm);
       const bpm = g && (g.warn || g.factor !== 1) ? ` · <b class="${g.warn ? 'warn' : ''}">${g.warn ? '⚠ BPM ' : ''}${gapLabel(g)}</b>` : '';
-      link = `<li class="link"><span>${r ? esc(r.name) : 'hors règles'}${bpm}</span></li>`;
+      link = `<div class="link"><span>${r ? esc(r.name) : 'hors règles'}${bpm}</span></div>`;
     }
-    return link + trackRow(t, { num: i + 1, focus: t.id === focusId, action: { type: 'remove', icon: '×', label: 'Retirer' } });
+    return trackRow(t, { num: i + 1, link, focus: t.id === focusId, action: { type: 'remove', icon: '×', label: 'Retirer' } });
   }).join('') + '</ol>';
 }
 
@@ -1032,9 +1034,6 @@ document.addEventListener('pointerdown', e => {
   e.preventDefault();
   const li = grip.closest('.track'), ol = li.parentNode;
   const startY = e.clientY, top0 = li.getBoundingClientRect().top;
-  // Show every row and hide the transition labels while dragging
-  ol.querySelectorAll('.link').forEach(l => l.remove());
-  $('setList').classList.remove('collapsed');
   ol.classList.add('sorting'); li.classList.add('dragging');
   dragging = true;
   let shift = 0, lastY = startY;
@@ -1047,7 +1046,7 @@ document.addEventListener('pointerdown', e => {
   };
   const move = ev => {
     lastY = ev.clientY;
-    const rows = [...ol.querySelectorAll('.track:not(.dragging)')];
+    const rows = [...ol.querySelectorAll('.track:not(.dragging)')].filter(r => r.offsetParent);   // visible rows only
     const before = rows.find(r => { const b = r.getBoundingClientRect(); return lastY < b.top + b.height / 2; }) || null;
     if (li.nextElementSibling !== before) ol.insertBefore(li, before);
     if (lastY < 60) scrollBy(0, -12); else if (lastY > innerHeight - 60) scrollBy(0, 12);
